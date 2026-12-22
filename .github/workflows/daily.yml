@@ -2,7 +2,7 @@ name: Daily forecast
 
 on:
   schedule:
-    - cron: "40 11 * * *"          # 6:40 am in New York (7:40 in summer), hours after the city publishes
+    - cron: "40 11 * * *"            # 6:40 am in New York (7:40 in summer), hours after the city publishes
   push:
     branches: [main]
   workflow_dispatch:
@@ -12,25 +12,19 @@ on:
         type: boolean
         default: false
 
-permissions:
-  contents: write                  # saves the day's data
-  issues: write                    # opens and closes the alert
-  pages: write                     # publishes the page
-  id-token: write
-
 concurrency:
   group: daily
+
+permissions: {}                      # each job asks only for what it needs
 
 jobs:
   forecast:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    env:
-      GH_TOKEN: ${{ github.token }}
-      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    permissions:
+      contents: write                # saves the day's data
+    outputs:
+      failed: ${{ steps.run.outputs.failed }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -43,7 +37,10 @@ jobs:
         run: python -m pytest -q
 
       - name: Download, check and forecast
-        run: python forecast.py ${{ inputs.drill && '--drill' || '' }}
+        id: run
+        run: |
+          python forecast.py ${{ inputs.drill && '--drill' || '' }}
+          echo "failed=$(jq -c '[.[] | select(.passed | not)]' site/checks.json)" >> "$GITHUB_OUTPUT"
 
       - name: Save the day's data
         if: ${{ !inputs.drill }}
@@ -58,10 +55,35 @@ jobs:
         if: ${{ !inputs.drill }}
         with:
           path: site
+
+  publish:
+    needs: forecast
+    if: ${{ !inputs.drill }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - uses: actions/deploy-pages@v5
-        if: ${{ !inputs.drill }}
         id: deploy
 
-      - name: Open or close the alert
-        if: always()
-        run: bash alert.sh "${{ job.status }}"
+  alert:
+    needs: [forecast, publish]
+    if: always()                     # also when the other two break
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write                  # opens and closes the alert
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      FAILED: ${{ needs.forecast.outputs.failed }}
+      RESULT: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash alert.sh
