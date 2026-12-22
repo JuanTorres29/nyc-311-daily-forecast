@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23257de0'/%3E%3Cpath d='M6 20l6-6 5 4 9-9' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<title>New York's 311, seven days ahead</title>
+<meta name="description" content="A forecast of New York's 311 requests for the next seven days. It downloads, checks and publishes itself every morning.">
+<style>
+@font-face { font-family: "IBM Plex Sans"; font-weight: 400; font-display: swap; src: url(fonts/ibm-plex-sans-400.woff2) format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 500; font-display: swap; src: url(fonts/ibm-plex-sans-500.woff2) format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 600; font-display: swap; src: url(fonts/ibm-plex-sans-600.woff2) format("woff2"); }
+:root {
+  color-scheme: light;
+  --page: #f6f7f8; --surface: #ffffff; --ink: #191919; --ink-2: #5f6368; --line: #e4e6e8; --axis: #c2c5c8;
+  --now: #257de0; --real: #6b7177; --good: #1a7f45; --warn: #c2410c; --focus: #1757ac; --tip: #191919; --tip-ink: #ffffff; --tip-2: #c4c7ca;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0e0f10; --surface: #191919; --ink: #efefef; --ink-2: #a3a6a9; --line: #303234; --axis: #4a4d50;
+    --now: #4597f0; --real: #a7acb1; --good: #4cc27d; --warn: #f4824a; --focus: #84b9f3; --tip: #efefef; --tip-ink: #191919; --tip-2: #55595d;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 400 15px/1.5 "IBM Plex Sans", system-ui, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+main { max-width: 1200px; margin: 0 auto; padding: 40px 24px 56px; }
+h1, h2, p, table, ul, dl, dd { margin: 0; padding: 0; }
+h1 { font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
+h2 { font-size: 18px; line-height: 1.35; font-weight: 600; text-wrap: balance; }
+a { color: inherit; text-underline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+.sub { color: var(--ink-2); }
+.top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px 32px; margin-bottom: 24px; }
+.top .sub { margin-top: 6px; max-width: 66ch; }
+.state { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink-2); }
+.state b { color: var(--ink); font-weight: 500; }
+.icon { width: 18px; height: 18px; flex: none; color: var(--good); } .icon.look { color: var(--warn); }
+
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.panel { background: var(--surface); border-radius: 12px; padding: 24px; min-width: 0; box-shadow: 0 0 0 1px var(--line); }
+.wide { grid-column: 1 / -1; }
+.head { margin-bottom: 16px; } .head p { margin-top: 2px; font-size: 14px; }
+.note { margin-top: 16px; font-size: 14px; color: var(--ink-2); max-width: 68ch; }
+
+.first { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 40px; }
+.hero-label { font-weight: 500; }
+.hero { font-size: 56px; line-height: 1.05; font-weight: 600; letter-spacing: -0.03em; margin: 4px 0 6px; font-variant-numeric: tabular-nums; }
+.after { font-size: 14px; color: var(--ink-2); }
+.stats { margin-top: 24px; }
+.stats > div { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--line); }
+.stats dt { color: var(--ink-2); font-size: 14px; }
+.stats dd { text-align: right; font-weight: 600; font-size: 16px; font-variant-numeric: tabular-nums; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: var(--ink-2); margin-bottom: 8px; list-style: none; padding: 0; }
+.legend i { display: inline-block; margin-right: 7px; vertical-align: middle; }
+.legend .ln { width: 16px; height: 2px; border-radius: 1px; } .legend .bd { width: 16px; height: 10px; border-radius: 2px; opacity: .22; } .legend .dt { width: 7px; height: 7px; border-radius: 50%; }
+.plot { position: relative; } .plot svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; }
+.plot text { font-size: 13px; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+.plot .strong { fill: var(--ink); font-weight: 500; }
+
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-weight: 500; color: var(--ink-2); font-size: 13px; padding: 0 12px 8px 0; white-space: nowrap; }
+td { padding: 9px 12px 9px 0; border-top: 1px solid var(--line); white-space: nowrap; }
+td:first-child { font-weight: 500; } td b { font-weight: 600; } .num { text-align: right; } th:last-child, td:last-child { padding-right: 0; } .sky { padding-left: 12px; }
+.lead { margin-top: 20px; } .lead th, .lead td { padding-right: 8px; } .lead td:first-child { font-weight: 400; } .lead .us td { font-weight: 600; }
+
+.bars { display: grid; gap: 4px; list-style: none; }
+.bars li { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr); align-items: center; gap: 12px; padding: 4px 6px; margin: 0 -6px; border-radius: 6px; }
+.bars li:hover { background: color-mix(in srgb, var(--now) 8%, transparent); }
+.bars .name { font-size: 14px; line-height: 1.3; } .bars .name small { display: block; font-size: 13px; color: var(--ink-2); }
+.bars .track { position: relative; height: 20px; margin-right: 64px; }
+.bars .bar { position: absolute; left: 0; top: 3px; height: 14px; background: var(--now); border-radius: 0 4px 4px 0; } .bars .bar.plain { background: var(--axis); }
+.bars .tick { position: absolute; top: 0; width: 2px; height: 20px; margin-left: -1px; background: var(--ink); box-shadow: 0 0 0 2px var(--surface); border-radius: 1px; }
+.bars .val { position: absolute; top: 0; line-height: 20px; padding-left: 10px; font-size: 13px; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.checks { list-style: none; } .checks li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+.checks li:first-child { border-top: 0; padding-top: 0; } .checks .icon { margin-top: 2px; }
+.checks b { font-weight: 500; } .checks span { display: block; font-size: 14px; color: var(--ink-2); }
+
+.tip { position: fixed; z-index: 5; pointer-events: none; background: var(--tip); color: var(--tip-ink); border-radius: 8px; padding: 9px 12px; font-size: 13px; line-height: 1.45; max-width: 280px; opacity: 0; transition: opacity .1s; }
+.tip.on { opacity: 1; } .tip .t { color: var(--tip-2); margin-bottom: 2px; }
+.tip .r { display: flex; align-items: baseline; gap: 8px; } .tip .r b { font-weight: 600; font-variant-numeric: tabular-nums; } .tip .r span { color: var(--tip-2); }
+footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 32px; margin-top: 24px; font-size: 13px; color: var(--ink-2); }
+@media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } .first { grid-template-columns: minmax(0, 1fr); gap: 24px; } }
+@media (max-width: 560px) { main { padding: 24px 16px 40px; } .panel { padding: 20px 16px; } h1 { font-size: 24px; } .hero { font-size: 48px; } .bars li { grid-template-columns: minmax(0, 8.5em) minmax(0, 1fr); } .temp { display: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <div>
+      <h1>New York's 311, seven days ahead</h1>
+      <p class="sub">When something breaks, gets loud or goes cold, New Yorkers call 311. Every morning this page downloads the city's requests, checks them and forecasts the week.</p>
+    </div>
+    <p class="state" id="state"></p>
+  </header>
+
+  <div class="grid">
+    <section class="panel wide first" aria-labelledby="h-first">
+      <div>
+        <p class="hero-label" id="h-first">Requests expected today</p>
+        <p class="hero" id="today"></p>
+        <p class="after" id="today-range"></p>
+        <dl class="stats" id="stats"></dl>
+      </div>
+      <div>
+        <ul class="legend">
+          <li><i class="ln" style="background:var(--real)"></i>Real requests</li>
+          <li><i class="ln" style="background:var(--now)"></i>Forecast</li>
+          <li><i class="bd" style="background:var(--now)"></i>Range that holds 8 days out of 10</li>
+          <li><i class="dt" style="background:var(--now)"></i>Forecast made the day before</li>
+        </ul>
+        <div class="plot" id="plot"></div>
+        <p class="note" id="plot-note" hidden></p>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="head"><h2>The next seven days</h2><p class="sub">With the weather forecast behind each number.</p></div>
+      <div class="scroll"><table id="week"></table></div>
+    </section>
+
+    <section class="panel">
+      <div class="head"><h2>Who will get the work</h2><p class="sub">Next seven days. The mark is what each one got in the last seven.</p></div>
+      <ul class="bars" id="agencies"></ul>
+    </section>
+
+    <section class="panel">
+      <div class="head"><h2>How far off it is</h2><p class="sub">Average miss over a year of mornings, each forecast made only with what was known that day.</p></div>
+      <ul class="bars" id="error"></ul>
+      <div class="scroll"><table class="lead" id="lead"></table></div>
+      <p class="note" id="error-note"></p>
+    </section>
+
+    <section class="panel">
+      <div class="head"><h2>This morning's checks</h2><p class="sub">If one fails, an alert opens on its own and the owner is notified.</p></div>
+      <ul class="checks" id="checks"></ul>
+    </section>
+  </div>
+
+  <footer>
+    <span>Data: <a href="https://data.cityofnewyork.us/d/erm2-nwe9">311 Service Requests</a>, NYC Open Data. Weather: National Weather Service, through <a href="https://mesonet.agron.iastate.edu/mos/">Iowa State University</a>.</span>
+    <span><a href="https://github.com/JuanTorres29/nyc-311-daily-forecast">Code, method and every past forecast</a>. Built by Juan Torres.</span>
+  </footer>
+</main>
+<div class="tip" id="tip" role="status"></div>
+
+<script>
+const D = /*DATA*/null;
+const $ = (id) => document.getElementById(id);
+const count = (n) => Math.round(n).toLocaleString("en-US");
+const pct = (n, d = 1) => `${(n * 100).toFixed(d)}%`;
+const day = (text) => new Date(`${text}T12:00:00`);
+const name = (text, options) => day(text).toLocaleDateString("en-US", options);
+const short = { weekday: "short", month: "short", day: "numeric" };
+const total = (list) => list.reduce((sum, n) => sum + n, 0);
+
+// Every label goes in as text, never as HTML.
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) k === "style" ? node.style.cssText = v : node.setAttribute(k, v);
+  node.append(...children);
+  return node;
+}
+function svg(tag, attrs, text) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function icon(passed) {
+  const node = svg("svg", { viewBox: "0 0 18 18", class: passed ? "icon" : "icon look", role: "img", "aria-label": passed ? "Passed" : "Needs a look" });
+  node.append(svg("circle", { cx: 9, cy: 9, r: 8, fill: "currentColor", opacity: .14 }),
+    svg("path", { d: passed ? "M5.4 9.3l2.4 2.4 4.8-5.2" : "M9 4.8v5M9 12.9v.1", fill: "none", stroke: "currentColor", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round" }));
+  return node;
+}
+
+const tip = $("tip");
+function showTip(x, y, title, lines) {
+  tip.replaceChildren(el("div", { class: "t" }, title), ...lines.map(([value, label]) => el("div", { class: "r" }, el("b", {}, value), el("span", {}, label))));
+  tip.classList.add("on");
+  const box = tip.getBoundingClientRect();
+  tip.style.left = `${Math.max(8, x + 16 + box.width > innerWidth - 8 ? x - box.width - 16 : x + 16)}px`;
+  tip.style.top = `${Math.max(8, y - box.height - 12)}px`;
+}
+const hideTip = () => tip.classList.remove("on");
+addEventListener("scroll", hideTip, { passive: true });
+
+// Header
+const failed = D.checks.filter((c) => !c.passed).length;
+const when = new Date(D.updated).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+$("state").append(icon(!failed), el("span", {}, el("b", {}, failed ? `${failed} of ${D.checks.length} checks needs a look` : `All ${D.checks.length} checks passed`), ` · ${when} in New York`));
+
+// First panel
+const now = D.next[0], next = total(D.next.map((d) => d.total)), before = total(D.past.slice(-7).map((d) => d[1]));
+const top1 = D.next.reduce((a, b) => (b.total > a.total ? b : a)), gap = next / before - 1;
+$("today").textContent = count(now.total);
+$("today-range").textContent = `${name(now.day, { weekday: "long", month: "long", day: "numeric" })}. Between ${count(now.low)} and ${count(now.high)}.`;
+$("stats").append(...[["Next seven days", count(next)], ["Against the last seven", `${gap >= 0 ? "+" : "−"}${pct(Math.abs(gap))}`], ["Busiest day", top1 === now ? "Today" : name(top1.day, { weekday: "long" })]]
+  .map(([label, value]) => el("div", {}, el("dt", {}, label), el("dd", {}, value))));
+
+// Chart
+function chart() {
+  const host = $("plot"), W = Math.max(320, host.clientWidth), H = W < 560 ? 260 : 320, m = { l: 46, r: 12, t: 12, b: 28 };
+  const known = new Map(D.past), said = new Map(D.before), ahead = new Map(D.next.map((d) => [d.day, d]));
+  const days = [], end = day(D.next.at(-1).day);
+  for (const d = day(D.past[0][0]); d <= end; d.setDate(d.getDate() + 1)) days.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`);
+  const shown = W < 560 ? days.slice(-28) : days;
+  const values = shown.flatMap((d) => [known.get(d), said.get(d), ahead.get(d)?.low, ahead.get(d)?.high]).filter((v) => v !== undefined);
+  const lo = Math.floor(Math.min(...values) / 2000) * 2000, hi = Math.ceil(Math.max(...values) / 2000) * 2000;
+  const x = (i) => m.l + (W - m.l - m.r) * (i / (shown.length - 1)), y = (v) => m.t + (H - m.t - m.b) * (1 - (v - lo) / (hi - lo));
+  const s = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: 0, "aria-label": `Daily 311 requests for the last ${shown.length - 9} days and the forecast for the next seven. The table below has the forecast.` });
+  for (let v = lo; v <= hi; v += hi - lo > 8000 ? 4000 : 2000) s.append(svg("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: v === lo ? "var(--axis)" : "var(--line)" }), svg("text", { x: m.l - 8, y: y(v) + 4, "text-anchor": "end" }, v >= 1000 ? `${v / 1000}k` : v));
+  shown.forEach((d, i) => { if (day(d).getDay() === 1 && (W > 760 || i % 14 < 7)) s.append(svg("text", { x: x(i), y: H - 8, "text-anchor": i > shown.length - 3 ? "end" : "middle" }, name(d, { month: "short", day: "numeric" }))); });
+  const at = shown.indexOf(D.next[0].day), path = (list) => list.map(([i, v], k) => `${k ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join("");
+  s.append(svg("rect", { x: x(at) - (x(1) - x(0)) / 2, y: m.t, width: W - m.r - x(at) + (x(1) - x(0)) / 2, height: H - m.t - m.b, fill: "var(--now)", opacity: .05 }));
+  s.append(svg("path", { d: path(D.next.map((d, i) => [at + i, d.high])) + path(D.next.map((d, i) => [at + i, d.low]).reverse()).replace("M", "L") + "Z", fill: "var(--now)", opacity: .2 }));
+  s.append(svg("path", { d: path(shown.map((d, i) => [i, known.get(d)]).filter(([, v]) => v !== undefined)), fill: "none", stroke: "var(--real)", "stroke-width": 2, "stroke-linejoin": "round" }));
+  shown.forEach((d, i) => { if (said.has(d) && i < at) s.append(svg("circle", { cx: x(i), cy: y(said.get(d)), r: 3, fill: "var(--now)", stroke: "var(--surface)", "stroke-width": 1.5 })); });
+  s.append(svg("path", { d: path(D.next.map((d, i) => [at + i, d.total])), fill: "none", stroke: "var(--now)", "stroke-width": 2.5, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+  s.append(svg("circle", { cx: x(at), cy: y(D.next[0].total), r: 4.5, fill: "var(--now)", stroke: "var(--surface)", "stroke-width": 2 }));
+  const guide = svg("line", { y1: m.t, y2: H - m.b, stroke: "var(--axis)", visibility: "hidden" }); s.append(guide);
+  let here = at;
+  const show = (i, px, py) => {
+    here = i; const d = shown[i], f = ahead.get(d), lines = [];
+    if (known.has(d)) lines.push([count(known.get(d)), "real"]);
+    if (said.has(d) && i < at) lines.push([count(said.get(d)), "forecast the day before"]);
+    if (f) lines.push([count(f.total), "forecast"], [`${count(f.low)} to ${count(f.high)}`, "range"]);
+    if (!lines.length) lines.push(["–", "the city has not published it yet"]);
+    guide.setAttribute("x1", x(i)); guide.setAttribute("x2", x(i)); guide.setAttribute("visibility", "visible");
+    showTip(px, py, name(d, short), lines);
+  };
+  const leave = () => { guide.setAttribute("visibility", "hidden"); hideTip(); };
+  s.addEventListener("pointermove", (e) => { const b = s.getBoundingClientRect(), i = Math.round(((e.clientX - b.left) / b.width * W - m.l) / (W - m.l - m.r) * (shown.length - 1)); show(Math.max(0, Math.min(shown.length - 1, i)), e.clientX, e.clientY); });
+  s.addEventListener("pointerleave", leave); s.addEventListener("blur", leave);
+  const fromKeys = (i) => { const b = s.getBoundingClientRect(); show(i, b.left + x(i) / W * b.width, b.top + 60); };
+  s.addEventListener("focus", () => { if (s.matches(":focus-visible")) fromKeys(here); });
+  s.addEventListener("keydown", (e) => { const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (step) { e.preventDefault(); fromKeys(Math.max(0, Math.min(shown.length - 1, here + step))); } });
+  host.replaceChildren(s);
+}
+if (D.past[0][0] < D.launch) {
+  $("plot-note").hidden = false;
+  $("plot-note").textContent = `Dots before ${name(D.launch, { month: "long", day: "numeric", year: "numeric" })} come from the backtest: what the program would have said each morning.`;
+}
+chart();
+let wait; addEventListener("resize", () => { clearTimeout(wait); wait = setTimeout(chart, 120); });
+
+// The week, with its weather
+const sky = (w) => (w.snow >= .5 ? `${w.snow.toFixed(1)} in snow` : w.rain >= .05 ? `${w.rain.toFixed(1)} in rain` : "Dry");
+$("week").append(
+  el("thead", {}, el("tr", {}, ...["Day", "Forecast", "Range", "High", "Night", "Sky"].map((t, i) => el("th", { scope: "col", class: ["", "num", "num", "num temp", "num temp", "sky"][i] }, t)))),
+  el("tbody", {}, ...D.next.map((d, i) => { const w = D.weather[i]; return el("tr", {}, el("td", {}, i ? name(d.day, short) : "Today"), el("td", { class: "num" }, el("b", {}, count(d.total))), el("td", { class: "num" }, `${count(d.low)}–${count(d.high)}`),
+    el("td", { class: "num temp" }, w ? `${Math.round(w.high)}°F` : "–"), el("td", { class: "num temp" }, w ? `${Math.round(w.low)}°F` : "–"), el("td", { class: "sky" }, w ? sky(w) : "–")); })));
+
+// Agencies
+const who = { NYPD: ["Police", "Noise and parking"], HPD: ["Housing", "Heat, water and repairs"], DSNY: ["Sanitation", "Trash, dumping and snow"], DOT: ["Transportation", "Streets and signals"], DEP: ["Environment", "Water and sewers"], Other: ["Everyone else", "Parks, buildings, health"] };
+const most = Math.max(...Object.values(D.agencies).flat());
+$("agencies").append(...Object.entries(D.agencies).map(([key, [will, was]]) => el("li", { title: `${count(will)} expected, ${count(was)} in the last seven days` },
+  el("span", { class: "name" }, who[key][0], el("small", {}, who[key][1])),
+  el("span", { class: "track" }, el("i", { class: "bar", style: `width:${will / most * 100}%` }), el("i", { class: "tick", style: `left:${was / most * 100}%` }), el("span", { class: "val", style: `left:${Math.max(will, was) / most * 100}%` }, count(will))))));
+
+// Error
+const B = D.backtest, worst = Math.max(B.model, B.four, B.week);
+$("error").append(...[["This forecast", "", B.model, ""], ["Usual day", "Last four of that weekday", B.four, "plain"], ["Last week again", "Same day, a week before", B.week, "plain"]].map(([title, small, value, look]) => el("li", {},
+  el("span", { class: "name" }, title, ...(small ? [el("small", {}, small)] : [])),
+  el("span", { class: "track" }, el("i", { class: `bar ${look}`, style: `width:${value / worst * 100}%` }), el("span", { class: "val", style: `left:${value / worst * 100}%` }, pct(value))))));
+$("lead").append(
+  el("thead", {}, el("tr", {}, ...["Days ahead", "Today", "1", "2", "3", "4", "5", "6"].map((t, i) => el("th", { scope: "col", class: i ? "num" : "" }, t)))),
+  el("tbody", {}, ...[["This forecast", "model"], ["Usual day", "four"], ["Last week again", "week"]].map(([title, key]) => el("tr", { class: key === "model" ? "us" : "" }, el("td", {}, title), ...B.by_day.map((d) => el("td", { class: "num" }, pct(d[key])))))));
+$("error-note").textContent = `${name(B.from, { month: "long", year: "numeric" })} to ${name(B.to, { month: "long", year: "numeric" })}. The real number landed inside the range ${pct(B.inside, 0)} of the time.` +
+  (D.live && D.live.days >= 7 ? ` Published since ${name(D.live.since, { month: "long", day: "numeric", year: "numeric" })}: ${D.live.days} days, ${pct(D.live.model)} off, against ${pct(D.live.week)} for last week again.` : "");
+
+// Checks
+$("checks").append(...D.checks.map((c) => el("li", {}, icon(c.passed), el("div", {}, el("b", {}, c.name), el("span", {}, c.detail)))));
+</script>
+</body>
+</html>

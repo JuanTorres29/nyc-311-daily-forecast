@@ -1,0 +1,67 @@
+name: Daily forecast
+
+on:
+  schedule:
+    - cron: "40 11 * * *"          # 6:40 am in New York (7:40 in summer), hours after the city publishes
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      drill:
+        description: Practice the alert (pretends the city's data stopped, publishes nothing)
+        type: boolean
+        default: false
+
+permissions:
+  contents: write                  # saves the day's data
+  issues: write                    # opens and closes the alert
+  pages: write                     # publishes the page
+  id-token: write
+
+concurrency:
+  group: daily
+
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt pytest==9.2.0
+
+      - name: Test the rules
+        run: python -m pytest -q
+
+      - name: Download, check and forecast
+        run: python forecast.py ${{ inputs.drill && '--drill' || '' }}
+
+      - name: Save the day's data
+        if: ${{ !inputs.drill }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet || git commit -m "Data and forecast, $(TZ=America/New_York date +%Y-%m-%d)"
+          git push
+
+      - uses: actions/upload-pages-artifact@v5
+        if: ${{ !inputs.drill }}
+        with:
+          path: site
+      - uses: actions/deploy-pages@v5
+        if: ${{ !inputs.drill }}
+        id: deploy
+
+      - name: Open or close the alert
+        if: always()
+        run: bash alert.sh "${{ job.status }}"
